@@ -23,7 +23,7 @@ def inject_to_wireshark(filter_text: str):
           "windowactivate",
           "--sync",
           "key",
-          "ctrl+/",  # <-- 2. คีย์ลัดกระโดดไปช่อง Filter
+          "ctrl+slash",  # <-- 2. คีย์ลัดกระโดดไปช่อง Filter
           "ctrl+a",  # <-- 3. คีย์ลัดคลุมดำของเก่า (ctrl+a)
           "ctrl+v",  # <-- 4. คีย์ลัดวางข้อความ
           "Return",  # <-- 5. ปุ่ม Enter
