@@ -20,8 +20,8 @@ def search_filter(query: str, filter: list):
 
   scored_results = []
   for item in filter:
-    # รวมชื่อหนังกับแนวหนังเข้าด้วยกันเพื่อใช้เทียบคำค้นหา
-    searchable_text = f"{item['title']} {item['use_case']} {item['template']}".lower()
+    
+    searchable_text = f"{item['title']} {item['expected_output']} {item['template']}".lower()
     score = fuzz.partial_ratio(query.lower(), searchable_text)
 
     if score >= 60:

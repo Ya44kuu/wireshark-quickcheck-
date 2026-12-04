@@ -1,7 +1,7 @@
 import subprocess
 import sys
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QVBoxLayout, QWidget, QInputDialog ,QMessageBox
+from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QVBoxLayout, QWidget, QInputDialog ,QMessageBox,QListWidgetItem
 from src.injector import inject_to_wireshark # เช็กชื่อฟังก์ชันใน injector.py ให้ตรงกัน
 from src.search import fill_template, find_placeholders, load_data, search_filter
 
@@ -20,19 +20,17 @@ class WindowGUI(QWidget):
         Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
     )
     self.resize(800, 450)
+    self.setWindowOpacity(0.95)
 
     # UI 
     self.search_input = QLineEdit()
     self.search_input.setPlaceholderText("Type here")  
 
     self.result_list = QListWidget()
-
-    self.info_label = QLabel("Select a filter to see details")  
-    self.info_label.setWordWrap(True)  
+     
     # connect function to UI
     self.search_input.textChanged.connect(self.update_list)
 
-    self.result_list.currentRowChanged.connect(self.update_info)
 
     self.search_input.returnPressed.connect(self.execute_selected)
     self.result_list.itemActivated.connect(self.execute_selected)
@@ -41,8 +39,28 @@ class WindowGUI(QWidget):
     layout = QVBoxLayout()
     layout.addWidget(self.search_input)  # Top
     layout.addWidget(self.result_list)  # Mid
-    layout.addWidget(self.info_label)  # Tail
+      # Tail
     self.setLayout(layout)
+    self.setStyleSheet("""
+      QLineEdit {
+          font-size: 18px;
+          padding: 8px;
+      }
+      QListWidget {
+          font-size: 18px;
+      }
+      QListWidget::item {
+          padding: 8px 6px;   /* เพิ่มช่องว่าง บน-ล่าง 8px และ ซ้าย-ขวา 6px */          
+      }
+      QToolTip {
+          font-size: 15px;
+          padding: 6px;
+          background-color: #2b2b2b;
+          color: #ffffff;
+          border: 1px solid #555555;
+          border-radius:8px
+      }
+    """)
 
   # find filter and show search result
   def update_list(self, query: str):
@@ -50,22 +68,21 @@ class WindowGUI(QWidget):
     self.result_list.clear()  # ล้างรายการเก่าบนหน้าจอออกก่อน
 
     for item in self.current_results:
-      self.result_list.addItem(
-          item["template"]
-      )  # show search result
+      display_text = f"{item['template']}"
+      list_item = QListWidgetItem(display_text)
+      tooltip_text = (
+          f"<b>Use Case:</b> {item['use_case']}<br><br>"
+          f"<b>Expected:</b> {item['expected_output']}"
+      )      
+
+      list_item.setToolTip(tooltip_text)
+      self.result_list.addItem(list_item) # show search result
 
     # select the first line by press Enter
     if self.current_results:
       self.result_list.setCurrentRow(0)
 
-  # show the use_case ,expect_output of the filter that user has select
-  def update_info(self, row: int):
-    if 0 <= row < len(self.current_results):
-      selected = self.current_results[row]
-      self.info_label.setText(
-          f"Use Case: {selected['use_case']}\nExpected: {selected['expected_output']}"
-      )
-
+ 
   # insert the value to complete filter
   def execute_selected(self):
     row = self.result_list.currentRow()
@@ -80,12 +97,61 @@ class WindowGUI(QWidget):
     user_inputs = {}
 
     for p in params:
-      val, ok = QInputDialog.getText(
-          self, "Fill Parameter", f"Enter value for {p}:"
+      dialog = QInputDialog(self)
+      dialog.setWindowFlags(
+          Qt.WindowType.FramelessWindowHint
+          | Qt.WindowType.Dialog
+          | Qt.WindowType.WindowStaysOnTopHint
       )
-      if not ok:
-        return  
-      user_inputs[p] = val
+      dialog.setWindowOpacity(0.95)
+      dialog.setLabelText(f"Enter value for {p}:")
+      dialog.setOkButtonText("Inject")
+      dialog.setCancelButtonText("Cancel")
+      dialog.resize(360, 140)
+
+      dialog.setStyleSheet("""
+          QInputDialog {
+              background-color: #1e1e24;
+              border: 1px solid #44475a;
+              border-radius: 8px;
+          }
+          QLabel {
+              color: #f8f8f2;
+              font-size: 14px;
+              font-weight: bold;
+          }
+          QLineEdit {
+              background-color: #282a36;
+              color: #ffffff;
+              font-size: 15px;
+              padding: 8px;
+              border: 1px solid #6272a4;
+              border-radius: 5px;
+          }
+          QDialogButtonBox {
+              dialogbuttonbox-buttons-have-icons: none;  
+          }
+          QPushButton {
+              background-color: #282a36;
+              color: #f8f8f2;
+              border: 1px solid #44475a;
+              border-radius: 5px;
+              padding: 6px 16px;
+              font-size: 13px;
+          }
+          QPushButton:hover {
+              background-color: #3884ff;
+              border-color: #3884ff;
+          }
+      """)
+
+      if dialog.exec():
+        val = dialog.textValue()
+        if not val.strip():
+          return
+        user_inputs[p] = val
+      else:
+        return
 
     # combline value to the select filter
     final_filter = fill_template(template,user_inputs )
@@ -107,6 +173,8 @@ class WindowGUI(QWidget):
       self.close()
     elif event.key() == Qt.Key.Key_Down:
           self.result_list.setFocus()
+
+  
 
 if __name__ == "__main__":
   app = QApplication(sys.argv)
