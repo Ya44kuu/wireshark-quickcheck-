@@ -19,5 +19,19 @@
     "template": "http.request.method == \"POST\"",
     "use_case": "Captures data submissions sent to a web server, such as login credentials, form inputs, or exploit payloads.",
     "expected_output": "Displays only HTTP POST requests, allowing you to use 'Follow HTTP Stream' to inspect the transmitted payload."
+  },
+  {
+    "title": "Traffic from Source to Destination IP",
+    "category": "Network Forensics",
+    "template": "ip.src == {SRC_IP} && ip.dst == {DST_IP}",
+    "use_case": "Isolates one-way packets sent from a specific source IP to a target destination IP, useful for tracing exploit payloads or outbound connections.",
+    "expected_output": "Displays only packets originating from SRC_IP and heading to DST_IP without return traffic."
+  },
+  {
+    "title": "Conversation Between Two IPs on Port",
+    "category": "Traffic Analysis",
+    "template": "ip.addr == {IP_1} && ip.addr == {IP_2} && tcp.port == {PORT}",
+    "use_case": "Captures two-way communication between two specific hosts over a single TCP port such as 80, 443, or a suspicious C2 port.",
+    "expected_output": "Shows the complete back-and-forth TCP session between both hosts on the specified port."
   }
 ]

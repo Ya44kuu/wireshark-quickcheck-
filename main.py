@@ -2,8 +2,11 @@ import subprocess
 import sys
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QVBoxLayout, QWidget, QInputDialog ,QMessageBox,QListWidgetItem
-from src.injector import inject_to_wireshark # เช็กชื่อฟังก์ชันใน injector.py ให้ตรงกัน
+from src.injector import inject_to_wireshark 
 from src.search import fill_template, find_placeholders, load_data, search_filter
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtWidgets import QToolTip
+
 
 class WindowGUI(QWidget):
 
@@ -39,7 +42,7 @@ class WindowGUI(QWidget):
     layout = QVBoxLayout()
     layout.addWidget(self.search_input)  # Top
     layout.addWidget(self.result_list)  # Mid
-      # Tail
+
     self.setLayout(layout)
     self.setStyleSheet("""
       QLineEdit {
@@ -61,11 +64,14 @@ class WindowGUI(QWidget):
           border-radius:8px
       }
     """)
+    # keyboard event detect
+    self.search_input.installEventFilter(self)
+    self.result_list.itemClicked.connect(lambda: self.search_input.setFocus())
 
-  # find filter and show search result
+  # find filter and show search result and show tooltip when mouse on item
   def update_list(self, query: str):
-    self.current_results = search_filter(query, self.all_filters)  # <-- ส่ง query กับ self.all_filters
-    self.result_list.clear()  # ล้างรายการเก่าบนหน้าจอออกก่อน
+    self.current_results = search_filter(query, self.all_filters)  
+    self.result_list.clear()  
 
     for item in self.current_results:
       display_text = f"{item['template']}"
@@ -173,6 +179,41 @@ class WindowGUI(QWidget):
       self.close()
     elif event.key() == Qt.Key.Key_Down:
           self.result_list.setFocus()
+
+  def eventFilter(self, source, event):
+    if source == self.search_input and event.type() == QEvent.Type.KeyPress:
+      key = event.key()
+
+      if key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+        QToolTip.hideText()  
+        count = self.result_list.count()
+        if count > 0:
+          row = self.result_list.currentRow()
+          next_row = (row + 1) % count if key == Qt.Key.Key_Down else (row - 1) % count
+          self.result_list.setCurrentRow(next_row)
+        return True  
+
+      # Tab to see use_case
+      elif key == Qt.Key.Key_Tab:
+        self.show_selected_tooltip()
+        return True         
+
+    return super().eventFilter(source, event)
+
+
+  def show_selected_tooltip(self):
+
+    if QToolTip.isVisible() == True: # press tab to hide tool tip
+      QToolTip.hideText()
+      return True
+    else :
+      item = self.result_list.currentItem()
+      if item and item.toolTip():
+        # show tooptip
+        rect = self.result_list.visualItemRect(item)
+        pos = self.result_list.viewport().mapToGlobal(rect.bottomLeft())
+        QToolTip.showText(pos, item.toolTip(), self.result_list.viewport())
+
 
   
 
