@@ -1,7 +1,7 @@
 import subprocess
 import sys
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QVBoxLayout, QWidget, QInputDialog ,QMessageBox,QListWidgetItem
+from PyQt6.QtWidgets import QApplication, QLabel, QLineEdit, QListWidget, QVBoxLayout, QWidget,QListWidgetItem
 from src.injector import inject_to_wireshark 
 from src.search import fill_template, find_placeholders, load_data, search_filter
 from PyQt6.QtCore import QEvent, Qt
@@ -15,8 +15,15 @@ class WindowGUI(QWidget):
     self.all_filters = load_data()
     
     self.init_ui()
+  
+    #set mode to switch between "search" and "input"
+    self.mode = "SEARCH"
+    self.pending_template = ""
+    self.pending_params = []
+    self.param_index = 0
+    self.user_inputs = {}
     self.update_list("")
-
+    
   def init_ui(self):
     # Window
     self.setWindowFlags(
@@ -36,7 +43,7 @@ class WindowGUI(QWidget):
 
 
     self.search_input.returnPressed.connect(self.execute_selected)
-    self.result_list.itemActivated.connect(self.execute_selected)
+   
 
     # Layer
     layout = QVBoxLayout()
@@ -68,8 +75,12 @@ class WindowGUI(QWidget):
     self.search_input.installEventFilter(self)
     self.result_list.itemClicked.connect(lambda: self.search_input.setFocus())
 
-  # find filter and show search result and show tooltip when mouse on item
+  # find filter and show search result and show tooltip when mouse on item (check by mode)
   def update_list(self, query: str):
+    if self.mode == "INPUT":
+      self.render_param_preview(query)
+      return
+    
     self.current_results = search_filter(query, self.all_filters)  
     self.result_list.clear()  
 
@@ -88,91 +99,72 @@ class WindowGUI(QWidget):
     if self.current_results:
       self.result_list.setCurrentRow(0)
 
- 
+  def render_param_preview(self, current_val:str):
+
+    current_key = self.pending_params[self.param_index]
+    preview = self.pending_template
+
+    # insert inputs and show what you type realtime
+    for k,v in self.user_inputs.items():
+      preview = preview.replace(f"{{{k}}}",v)
+
+    display_val = current_val if current_val else f"[{current_key}]"
+    preview = preview.replace(f"{{{k}}}",display_val)
+
+    self.result_list.clear()
+    self.result_list.addItem(f"Step {self.param_index + 1}/{len(self.pending_params)} — Filling: {{{current_key}}}")
+    self.result_list.addItem(f"Preview:  {preview}")
+
+
   # insert the value to complete filter
   def execute_selected(self):
-    row = self.result_list.currentRow()
-    if row < 0 or row >= len(self.current_results):
-      return
-
-    selected = self.current_results[row]
-    template = selected["template"]
-
-    
-    params = find_placeholders(template)
-    user_inputs = {}
-
-    for p in params:
-      dialog = QInputDialog(self)
-      dialog.setWindowFlags(
-          Qt.WindowType.FramelessWindowHint
-          | Qt.WindowType.Dialog
-          | Qt.WindowType.WindowStaysOnTopHint
-      )
-      dialog.setWindowOpacity(0.95)
-      dialog.setLabelText(f"Enter value for {p}:")
-      dialog.setOkButtonText("Inject")
-      dialog.setCancelButtonText("Cancel")
-      dialog.resize(360, 140)
-
-      dialog.setStyleSheet("""
-          QInputDialog {
-              background-color: #1e1e24;
-              border: 1px solid #44475a;
-              border-radius: 8px;
-          }
-          QLabel {
-              color: #f8f8f2;
-              font-size: 14px;
-              font-weight: bold;
-          }
-          QLineEdit {
-              background-color: #282a36;
-              color: #ffffff;
-              font-size: 15px;
-              padding: 8px;
-              border: 1px solid #6272a4;
-              border-radius: 5px;
-          }
-          QDialogButtonBox {
-              dialogbuttonbox-buttons-have-icons: none;  
-          }
-          QPushButton {
-              background-color: #282a36;
-              color: #f8f8f2;
-              border: 1px solid #44475a;
-              border-radius: 5px;
-              padding: 6px 16px;
-              font-size: 13px;
-          }
-          QPushButton:hover {
-              background-color: #3884ff;
-              border-color: #3884ff;
-          }
-      """)
-
-      if dialog.exec():
-        val = dialog.textValue()
-        if not val.strip():
-          return
-        user_inputs[p] = val
-      else:
+    if self.mode == "SEARCH":
+      item = self.result_list.currentItem()
+      if not item:
         return
 
-    # combline value to the select filter
-    final_filter = fill_template(template,user_inputs )
+      template = item.text()
+      params = find_placeholders(template)
 
-    self.hide() 
+      if not params:
+        inject_to_wireshark(template)
+        self.hide()
+        return
 
-    try:
-      inject_to_wireshark(final_filter)
-      exit()  
-    except subprocess.CalledProcessError:
-      self.show() 
-      QMessageBox.warning(
-          self, "Error", "หาหน้าต่าง Wireshark ไม่เจอ (เปิดโปรแกรมไว้หรือยัง?)"
-      )
+      #if template have param turn in to "input" mode
 
+      self.mode = "INPUT"
+      self.pending_template = template
+      self.pending_params = params
+      self.param_index = 0
+      self.user_inputs = {}
+
+      self.search_input.setPlaceholderText(f"Enter {params[0]} (Esc to cancel)...")
+      self.search_input.clear()
+
+    elif self.mode == "INPUT":
+      val = self.search_input.text().strip()
+      if not val:
+        return
+
+      current_key = self.pending_params[self.param_index]
+      self.user_inputs[current_key] = val
+      self.param_index += 1
+
+      if self.param_index < len(self.pending_params):
+        next_key = self.pending_params[self.param_index]
+        self.search_input.setPlaceholderText( f"Enter {next_key} Esc to cancel...")
+        self.search_input.clear()
+      else:
+        final_filter = fill_template(self.pending_template,self.user_inputs)
+
+        self.mode = "SEARCH"
+        self.search_input.setPlaceholderText("Type here...")
+        self.search_input.clear() 
+
+        inject_to_wireshark(final_filter)
+        self.hide()
+  
   #esc escape
   def keyPressEvent(self, event):
     if event.key() == Qt.Key.Key_Escape:  
