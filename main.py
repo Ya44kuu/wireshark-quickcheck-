@@ -43,6 +43,7 @@ class WindowGUI(QWidget):
 
 
     self.search_input.returnPressed.connect(self.execute_selected)
+    
    
 
     # Layer
@@ -109,7 +110,7 @@ class WindowGUI(QWidget):
       preview = preview.replace(f"{{{k}}}",v)
 
     display_val = current_val if current_val else f"[{current_key}]"
-    preview = preview.replace(f"{{{k}}}",display_val)
+    preview = preview.replace(f"{{{current_key}}}",display_val)
 
     self.result_list.clear()
     self.result_list.addItem(f"Step {self.param_index + 1}/{len(self.pending_params)} — Filling: {{{current_key}}}")
@@ -128,7 +129,7 @@ class WindowGUI(QWidget):
 
       if not params:
         inject_to_wireshark(template)
-        self.hide()
+        self.close()
         return
 
       #if template have param turn in to "input" mode
@@ -163,7 +164,7 @@ class WindowGUI(QWidget):
         self.search_input.clear() 
 
         inject_to_wireshark(final_filter)
-        self.hide()
+        self.close()
   
   #esc escape
   def keyPressEvent(self, event):
@@ -206,8 +207,15 @@ class WindowGUI(QWidget):
         pos = self.result_list.viewport().mapToGlobal(rect.bottomLeft())
         QToolTip.showText(pos, item.toolTip(), self.result_list.viewport())
 
-
-  
+  # tap esc to return in input mode
+  def keyPressEvent(self, event):
+    if event.key() == Qt.Key.Key_Escape:
+      if self.mode == "INPUT":
+        self.mode = "SEARCH"
+        self.search_input.setPlaceholderText("Type here")
+        self.search_input.clear()
+      else:
+        self.close()
 
 if __name__ == "__main__":
   app = QApplication(sys.argv)
